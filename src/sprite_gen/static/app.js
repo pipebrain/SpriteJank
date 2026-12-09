@@ -83,6 +83,9 @@ const state = {
   speedScale: 1.0,
   backdrop: "dungeon",
   cacheBust: Date.now(),
+  isStaticMode: false,
+  browserBackend: null,
+  BrowserBackendClass: null,
   pixelEditor: null,
   imageCache: new Map(),
   spriteLookup: new Map(),
@@ -98,6 +101,9 @@ function setStatus(msg) {
 }
 
 async function apiJson(url, options = {}) {
+  if (state.isStaticMode && state.browserBackend) {
+    return state.browserBackend.handleApiJson(url, options);
+  }
   const res = await fetch(url, options);
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
@@ -110,6 +116,20 @@ async function apiJson(url, options = {}) {
     throw new Error(detail);
   }
   return res.json();
+}
+
+function getSpriteImageUrl(pngFilename) {
+  if (state.isStaticMode && state.browserBackend) {
+    return state.browserBackend.getSpriteBlobUrl(state.slug, pngFilename);
+  }
+  return `/api/projects/${encodeURIComponent(state.slug)}/sprites/${encodeURIComponent(pngFilename)}?v=${state.cacheBust}`;
+}
+
+function getSheetImageUrl(stripId) {
+  if (state.isStaticMode && state.browserBackend) {
+    return state.browserBackend.getSheetBlobUrl(state.slug, stripId);
+  }
+  return `/api/projects/${encodeURIComponent(state.slug)}/sheets/${encodeURIComponent(stripId)}.png?v=${state.cacheBust}`;
 }
 
 function resolveLumpForFrameAndAngle(prefix, frame, angle) {
@@ -145,7 +165,7 @@ async function preloadProjectSprites() {
         resolve();
       };
       img.onerror = () => resolve();
-      img.src = `/api/projects/${encodeURIComponent(state.slug)}/sprites/${encodeURIComponent(sp.png_filename)}?v=${state.cacheBust}`;
+      img.src = getSpriteImageUrl(sp.png_filename);
     });
   });
   await Promise.all(promises);
@@ -350,7 +370,7 @@ function selectStrip(stripId) {
   const imgEl = el("selected-strip-img");
   const emptyEl = el("sheet-empty-msg");
   if (strip.exists) {
-    imgEl.src = `/api/projects/${encodeURIComponent(state.slug)}/sheets/${encodeURIComponent(strip.id)}.png?v=${state.cacheBust}`;
+    imgEl.src = getSheetImageUrl(strip.id);
     imgEl.hidden = false;
     emptyEl.hidden = true;
   } else {
@@ -435,20 +455,42 @@ function renderProjectUI() {
     : `Active Target: Vanilla DOS v1.666 · Slot ${cfg.effective_slot} (${cfg.effective_prefix}) · SS_START..S_END`;
 
   // Download links
-  const baseDl = `/api/projects/${encodeURIComponent(state.slug)}/download`;
-  const saveProjEl = el("btn-save-project");
-  if (saveProjEl) {
-    saveProjEl.href = `/api/projects/${encodeURIComponent(state.slug)}/save`;
-  }
-  el("dl-test-wad").href = `${baseDl}/test_wad`;
   el("dl-test-wad").textContent = isId24 ? "ID24 MAP01 Test .WAD" : "v1.666 MAP01 Test .WAD";
-  el("dl-wad").href = `${baseDl}/wad`;
-  el("dl-deh").href = `${baseDl}/deh`;
-  el("dl-zip").href = `${baseDl}/zip`;
-  el("dl-vanilla-test").href = `${baseDl}/vanilla_test_wad`;
-  el("dl-id24-test").href = `${baseDl}/id24_test_wad`;
-  el("dl-gameconf").href = `${baseDl}/gameconf`;
-  el("open-contact-link").href = `${baseDl}/contact?v=${state.cacheBust}`;
+  if (state.isStaticMode && state.browserBackend) {
+    const dl = state.browserBackend.getDownloadLinks(state.slug);
+    const bindDl = (id, item) => {
+      const node = el(id);
+      if (!node || !item) return;
+      node.href = item.href;
+      node.download = item.filename;
+    };
+    bindDl("btn-save-project", dl.save_project);
+    bindDl("dl-test-wad", dl.test_wad);
+    bindDl("dl-wad", dl.wad);
+    bindDl("dl-deh", dl.deh);
+    bindDl("dl-zip", dl.zip);
+    bindDl("dl-vanilla-test", dl.vanilla_test_wad);
+    bindDl("dl-id24-test", dl.id24_test_wad);
+    bindDl("dl-gameconf", dl.gameconf);
+    bindDl("dl-playpal-gpl", dl.playpal_gpl);
+    if (dl.contact) {
+      el("open-contact-link").href = dl.contact.href;
+    }
+  } else {
+    const baseDl = `/api/projects/${encodeURIComponent(state.slug)}/download`;
+    const saveProjEl = el("btn-save-project");
+    if (saveProjEl) {
+      saveProjEl.href = `/api/projects/${encodeURIComponent(state.slug)}/save`;
+    }
+    el("dl-test-wad").href = `${baseDl}/test_wad`;
+    el("dl-wad").href = `${baseDl}/wad`;
+    el("dl-deh").href = `${baseDl}/deh`;
+    el("dl-zip").href = `${baseDl}/zip`;
+    el("dl-vanilla-test").href = `${baseDl}/vanilla_test_wad`;
+    el("dl-id24-test").href = `${baseDl}/id24_test_wad`;
+    el("dl-gameconf").href = `${baseDl}/gameconf`;
+    el("open-contact-link").href = `${baseDl}/contact?v=${state.cacheBust}`;
+  }
 
   // Strip sidebar
   const stripList = el("strip-list");
@@ -504,7 +546,7 @@ function renderProjectUI() {
     thumb.width = sp.width * 2;
     thumb.height = sp.height * 2;
     thumb.loading = "lazy";
-    thumb.src = `/api/projects/${encodeURIComponent(state.slug)}/sprites/${encodeURIComponent(sp.png_filename)}?v=${state.cacheBust}`;
+    thumb.src = getSpriteImageUrl(sp.png_filename);
 
     const lbl = document.createElement("span");
     lbl.className = "mono-meta";
@@ -1066,13 +1108,75 @@ function populateProjectDropdown(selectedSlug) {
 
 async function init() {
   wireEvents();
-  state.meta = await apiJson("/api/meta");
 
-  const gen = state.meta.generator;
-  const pill = el("gen-status-pill");
-  pill.textContent = gen.available
-    ? `Nano Banana Ready (${gen.auth_source})`
-    : "Nano Banana Unconfigured (Upload Mode)";
+  // Detect FastAPI server vs static GitHub Pages mode
+  const forceStatic = new URLSearchParams(window.location.search).get("static") === "1";
+  let useStatic = forceStatic;
+  if (!useStatic) {
+    try {
+      const probe = await fetch("./api/meta", { headers: { Accept: "application/json" } });
+      const ctype = probe.headers.get("content-type") || "";
+      if (probe.ok && ctype.includes("application/json")) {
+        state.meta = await probe.json();
+      } else {
+        useStatic = true;
+      }
+    } catch {
+      useStatic = true;
+    }
+  }
+
+  if (useStatic) {
+    const mod = await import("./browser-engine.js");
+    state.BrowserBackendClass = mod.BrowserSpriteJankBackend;
+    state.browserBackend = new mod.BrowserSpriteJankBackend();
+    state.isStaticMode = true;
+    await state.browserBackend.init();
+    state.meta = await apiJson("/api/meta");
+
+    const keyBtn = el("btn-api-key");
+    const keyDialog = el("api-key-dialog");
+    if (keyBtn && keyDialog) {
+      keyBtn.hidden = false;
+      setupModalLightDismissFallback(keyDialog);
+      keyBtn.addEventListener("click", () => {
+        el("inp-gemini-key").value = state.BrowserBackendClass.getStoredApiKey();
+        keyDialog.returnValue = "";
+        keyDialog.showModal();
+      });
+      el("btn-close-key-dialog")?.addEventListener("click", () => keyDialog.close("cancel"));
+      el("btn-clear-key")?.addEventListener("click", async () => {
+        state.BrowserBackendClass.setStoredApiKey("");
+        el("inp-gemini-key").value = "";
+        keyDialog.close("cleared");
+        state.meta = await apiJson("/api/meta");
+        refreshGeneratorPill();
+        setStatus("Cleared session Gemini API key (Upload / WAD compiler remain active).");
+      });
+      keyDialog.addEventListener("close", async () => {
+        if (keyDialog.returnValue !== "save") return;
+        state.BrowserBackendClass.setStoredApiKey(el("inp-gemini-key").value);
+        state.meta = await apiJson("/api/meta");
+        refreshGeneratorPill();
+        setStatus("Saved session Gemini API key for browser Nano Banana strip generation.");
+      });
+    }
+  }
+
+  function refreshGeneratorPill() {
+    const gen = state.meta.generator;
+    const pill = el("gen-status-pill");
+    if (state.isStaticMode) {
+      pill.textContent = gen.available
+        ? "Web Engine · Nano Banana Ready"
+        : "Web Engine · Upload & WAD Compiler Ready";
+    } else {
+      pill.textContent = gen.available
+        ? `Nano Banana Ready (${gen.auth_source})`
+        : "Nano Banana Unconfigured (Upload Mode)";
+    }
+  }
+  refreshGeneratorPill();
 
   // Models
   const modelSel = el("gen-model-select");

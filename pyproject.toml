@@ -1,6 +1,6 @@
 [project]
 name = "spritejank"
-version = "0.2.0"
+version = "0.1.0"
 description = "SpriteJank — 8-Angle Doom II (Vanilla v1.666 & Commercial ID24) Enemy Sprite Studio, PLAYPAL Pixel Editor, and WAD/DEH Compiler"
 readme = "README.md"
 license = { text = "MIT" }

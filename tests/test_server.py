@@ -53,6 +53,15 @@ def test_studio_index_branding_and_meta(isolated_client: TestClient) -> None:
         assert asset_res.status_code == 200
         assert asset_res.content.startswith(b"\x89PNG")
 
+    for static_js in (
+        "/static/browser-engine.js",
+        "/static/browser-slicer.js",
+        "/static/browser-wad.js",
+        "/static/playpal.lmp",
+    ):
+        s_res = isolated_client.get(static_js)
+        assert s_res.status_code == 200
+
     res_meta = isolated_client.get("/api/meta")
     assert res_meta.status_code == 200
     body = res_meta.json()

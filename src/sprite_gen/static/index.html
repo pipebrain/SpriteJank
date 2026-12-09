@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>SpriteJank — Doom II (Vanilla v1.666 &amp; Commercial ID24) Sprite Studio</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="./static/favicon-32.png">
+  <link rel="stylesheet" href="./static/styles.css">
 </head>
 <body>
   <div class="studio-shell">
     <header class="topbar">
       <div class="brand-cluster">
-        <img src="/static/logo-64.png" alt="" width="40" height="40" class="brand-emblem pixelated" aria-hidden="true">
+        <img src="./static/logo-64.png" alt="" width="40" height="40" class="brand-emblem pixelated" aria-hidden="true">
         <span id="engine-badge" class="doom-badge" aria-hidden="true">ID666</span>
         <div>
           <h1 class="app-title">SpriteJank</h1>
@@ -38,6 +38,7 @@
           Load Project
           <input type="file" id="load-project-input" accept=".zip,.json,application/zip,application/json" hidden>
         </label>
+        <button type="button" id="btn-api-key" class="btn btn-ghost" hidden title="Optional Bring-Your-Own Gemini API key for browser Nano Banana generation">Gemini Key</button>
         <span id="gen-status-pill" class="status-pill">Checking Nano Banana…</span>
       </div>
 
@@ -318,7 +319,7 @@
 
               <div id="px-palette-swatches" class="px-swatches-grid" role="group" aria-label="Doom PLAYPAL color picker"></div>
 
-              <a class="btn btn-compact btn-ghost" href="/api/playpal.gpl" download="doom2_playpal.gpl">Download GIMP/Aseprite .GPL Palette</a>
+              <a id="dl-playpal-gpl" class="btn btn-compact btn-ghost" href="/api/playpal.gpl" download="doom2_playpal.gpl">Download GIMP/Aseprite .GPL Palette</a>
             </div>
           </div>
         </div>
@@ -543,6 +544,26 @@
     </form>
   </dialog>
 
-  <script type="module" src="/static/app.js"></script>
+  <dialog id="api-key-dialog" closedby="any" aria-labelledby="api-key-title">
+    <form id="api-key-form" method="dialog" class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="api-key-title">Browser Gemini API Key (Optional)</h1>
+        <button type="button" id="btn-close-key-dialog" class="btn btn-ghost">Close</button>
+      </div>
+      <p class="muted-copy">
+        SpriteJank slices sheets, edits <code>PLAYPAL</code> pixels, and compiles playable <code>.WAD</code>s 100% locally in your browser with no API key required. To also generate Nano Banana sprite strips directly from GitHub Pages, paste a Gemini API key below (kept in <code>sessionStorage</code> for this tab only and sent solely to <code>generativelanguage.googleapis.com</code>).
+      </p>
+      <label class="stack-field" for="inp-gemini-key">
+        <span>Gemini API Key</span>
+        <input type="password" id="inp-gemini-key" autocomplete="off" placeholder="AIza...">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btn-clear-key" class="btn btn-ghost">Clear Key</button>
+        <button type="submit" value="save" class="btn btn-accent">Save for Session</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./static/app.js"></script>
 </body>
 </html>

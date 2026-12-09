@@ -30,7 +30,7 @@ PROJECTS_ROOT = PACKAGE_DIR.parents[1] / "projects"
 
 app = FastAPI(
     title="SpriteJank — Doom II (Vanilla v1.666 & Commercial ID24) Sprite Studio",
-    version="0.2.0",
+    version="0.1.0",
 )
 
 STATIC_DIR.mkdir(parents=True, exist_ok=True)

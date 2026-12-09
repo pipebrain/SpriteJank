@@ -8,6 +8,10 @@
   <strong>Vanilla DOS Disk (<code>v1.666 / v1.9</code>)</strong> · <strong>Commercial <em>DOOM + DOOM II</em> (<code>KEX · ID24</code>)</strong> · <strong><code>PLAYPAL</code>-Locked Pixel Editor</strong> · <strong>MIT License</strong>
 </p>
 
+<p align="center">
+  <a href="https://pipebrain.github.io/SpriteJank/"><strong>▶ Launch Hosted SpriteJank Web Studio (https://pipebrain.github.io/SpriteJank/)</strong></a>
+</p>
+
 ---
 
 **SpriteJank** is an interactive local web studio and Python CLI that takes raw 2D monster turnaround strips (generated via Gemini Nano Banana or uploaded manually), strips away fake checkerboards and matte halos, quantizes every pixel to Doom II's authentic 256-color `PLAYPAL`, lets you hand-tune lumps in a built-in indexed pixel editor, and compiles ready-to-play `.WAD` + `DEHACKED` packages—complete with an embedded `MAP01` octagon test arena.
@@ -34,6 +38,16 @@
 ---
 
 ## Quick Start
+
+### 1. Hosted Web Studio (Zero Install — Runs 100% in Your Browser)
+
+Open **[https://pipebrain.github.io/SpriteJank/](https://pipebrain.github.io/SpriteJank/)** to use SpriteJank directly online:
+
+- **100% Client-Side Engine:** Sheet background/checkerboard keying, `PLAYPAL` quantization, the 8-Angle `35 Hz` Theater, the `PLAYPAL`-Locked Pixel Editor, binary `Vanilla v1.666` & `Commercial ID24` `.WAD` + `MAP01` BSP compilation, and `.spritejank.zip` Save/Load all run locally in your browser (persisted in `IndexedDB`).
+- **Interchangeable Project Files:** `.spritejank.zip` files saved in the hosted web app load directly in the local CLI (`uv run spritejank load`), and vice versa.
+- **Optional Browser Nano Banana Key:** Click **Gemini Key** in the header if you want to generate sprite strips directly from GitHub Pages (stored in `sessionStorage` for the active tab only).
+
+### 2. Local Python Studio & CLI
 
 Requires **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/):
 

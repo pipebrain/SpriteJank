@@ -1,25 +1,24 @@
-# HANDOFF — `SpriteJank`
+# HANDOFF — `SpriteJank` (`v0.1.0`)
 
 ## Objective
-Rebrand `sprite-gen` to **`SpriteJank`** with Option 2's `PLAYPAL`-quantized Checkerboard Slicer logo & favicon, add portable `.spritejank.zip` / `project.json` project Save & Load (keeping `/projects/` gitignored), add MIT `LICENSE`, verify full test & browser suite without depending on gitignored `projects/`, and publish to `https://github.com/pipebrain/SpriteJank`.
+Target **`v0.1.0`**, make the entire `SpriteJank` Web Studio run 100% client-side on **GitHub Pages** (`https://pipebrain.github.io/SpriteJank/`) while preserving full local FastAPI/CLI parity, deploy via GitHub Actions, and link the hosted app in `README.md`.
 
 ## Changes Made
-- **Portable Project Save & Load (`src/sprite_gen/project.py`, `server.py`, `cli.py`, `static/index.html`, `static/app.js`)**:
-  - Added `SpriteProject.export_project_archive()` and `SpriteProject.import_project_file()` supporting full `.spritejank.zip` bundles (with raw `2K` sheets), compact `--no-sheets` bundles (`project.json` + `sprites_manifest.json` + `sprites/*.png` + `edited_sprites/*.png`), and standalone `project.json` configs, with strict zip-slip/path/PNG validation and sheetless WAD recompilation fallback.
-  - Exposed `GET /api/projects/{slug}/save` and `POST /api/projects/load` in FastAPI, **Save Project** / **Load Project** buttons in the Web Studio top toolbar, and `spritejank save` / `spritejank load` CLI subcommands.
-- **`SpriteJank` Rebrand, Option 2 Logo & GitHub Packaging (`docs/assets/spritejank-banner.png`, `src/sprite_gen/static/`, `pyproject.toml`, `LICENSE`, `.gitignore`, `README.md`)**:
-  - Added Option 2 `PLAYPAL`-quantized transparent hero banner (`docs/assets/spritejank-banner.png`), `64×64` header emblem (`logo-64.png`), and `32×32` browser favicon (`favicon-32.png`).
-  - Renamed package to `spritejank` (`0.2.0`) with `spritejank` primary CLI and `sprite-gen` backwards-compatible alias, added MIT `LICENSE`, and updated `.gitignore` to exclude `/projects/` and `*.spritejank.zip`.
-- **Self-Contained Test Suite (`tests/test_server.py`)**:
-  - Isolated FastAPI integration tests into a `tmp_path` `PROJECTS_ROOT` fixture so `uv run pytest -v` passes 100% deterministically on clean clones where `/projects/` is absent, and added round-trip tests for `.spritejank.zip` (both full and `--no-sheets` compact) and `project.json` save/load.
+- **Client-Side Browser Engine for GitHub Pages (`src/sprite_gen/static/browser-wad.js`, `browser-slicer.js`, `browser-engine.js`, `playpal.lmp`)**:
+  - Ported the 256-color `PLAYPAL` perceptual quantizer, 2×2 Bayer dithering, `.GPL` exporter, 2D flood-fill + dual-tone checkerboard de-janker, inward edge color decontamination, 4-invariant valley-safe touch splitting, binary `patch_t` encoder, `Vanilla v1.666` + `Commercial ID24` `DEHACKED` / `GAMECONF` / `UMAPINFO`, 1-node BSP `MAP01` octagon arena, `PWAD` packer, and Deflate `.ZIP` codec (`CompressionStream` / `DecompressionStream`) to zero-dependency ES modules.
+  - Added `IndexedDB` persistence (`spritejank_hosted_v1`), a zero-image procedural 46-lump starter monster (`demo-sentinel`) on first visit, full `.spritejank.zip` Save/Load interoperability with the Python CLI, and an optional `sessionStorage`-scoped BYO Gemini API key modal for direct browser Nano Banana generation.
+- **Dual-Mode Static/Server Routing & GitHub Pages Workflow (`src/sprite_gen/static/index.html`, `app.js`, `.github/workflows/pages.yml`)**:
+  - Switched static asset references to subpath-safe `./static/...` URLs and wired automatic fallback to `BrowserSpriteJankBackend` whenever `/api/meta` is absent (or `?static=1` is passed).
+  - Added `.github/workflows/pages.yml` to assemble `_site/` and deploy automatically to `https://pipebrain.github.io/SpriteJank/`.
+- **Release `v0.1.0` & Documentation (`pyproject.toml`, `src/sprite_gen/__init__.py`, `server.py`, `README.md`)**:
+  - Set package & API version to `0.1.0` and added the hosted GitHub Pages Web Studio link to `README.md`.
 
 ## Checks Run
-- `uv sync && uv run spritejank --help && uv run sprite-gen --help`
-- `uv run pytest -v`
-- Live browser verification of `SpriteJank` header branding, favicon, and Save/Load controls at `http://127.0.0.1:8420`.
+- `uv sync && uv run pytest -v` (14/14 passing).
+- Live browser verification of both Server Mode (`http://127.0.0.1:8420/`) and Static GitHub Pages Mode (`http://127.0.0.1:8420/?static=1`) + deployed `https://pipebrain.github.io/SpriteJank/`.
 
 ## Unfinished Items
 - None.
 
 ## Next Action
-Run `uv run spritejank serve --port 8420` to craft new monsters or export `projects/skele` as `skele.spritejank.zip` via **Save Project**.
+Visit `https://pipebrain.github.io/SpriteJank/` to use SpriteJank online or run `uv run spritejank serve --port 8420` locally.
