@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>SpriteJank — Doom II (Vanilla v1.666 &amp; Commercial ID24) Sprite Studio</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="brand-cluster">
+        <img src="/static/logo-64.png" alt="" width="40" height="40" class="brand-emblem pixelated" aria-hidden="true">
+        <span id="engine-badge" class="doom-badge" aria-hidden="true">ID666</span>
+        <div>
+          <h1 class="app-title">SpriteJank</h1>
+          <p class="app-subtitle">Doom II Sprite Studio · PLAYPAL Pixel Editor · Vanilla v1.666 &amp; DOOM+II (ID24)</p>
+        </div>
+      </div>
+
+      <div class="project-bar">
+        <label class="inline-field" for="project-select">
+          <span>Project</span>
+          <select id="project-select"></select>
+        </label>
+        <label class="inline-field" for="quick-engine-select">
+          <span>Engine</span>
+          <select id="quick-engine-select">
+            <option value="vanilla">Vanilla DOS (v1.666)</option>
+            <option value="id24">DOOM + DOOM II (ID24)</option>
+          </select>
+        </label>
+        <button type="button" id="btn-new-project" class="btn btn-ghost">+ New Monster</button>
+        <a id="btn-save-project" class="btn btn-ghost" href="#" download title="Save portable .spritejank.zip project file">Save Project</a>
+        <label class="btn btn-ghost file-label" for="load-project-input" title="Load a .spritejank.zip archive or project.json">
+          Load Project
+          <input type="file" id="load-project-input" accept=".zip,.json,application/zip,application/json" hidden>
+        </label>
+        <span id="gen-status-pill" class="status-pill">Checking Nano Banana…</span>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" id="btn-generate-missing" class="btn btn-accent">Generate Missing Strips</button>
+        <button type="button" id="btn-rebuild-wad" class="btn btn-secondary">Slice &amp; Rebuild WAD</button>
+        <div class="export-group" role="group" aria-label="Download compiled Doom artifacts">
+          <a id="dl-test-wad" class="btn btn-export" href="#" download>MAP01 Test .WAD</a>
+          <a id="dl-wad" class="btn btn-ghost" href="#" download>.WAD</a>
+          <a id="dl-deh" class="btn btn-ghost" href="#" download>.DEH</a>
+          <a id="dl-zip" class="btn btn-ghost" href="#" download>Dual .ZIP Bundle</a>
+        </div>
+      </div>
+    </header>
+
+    <aside class="strip-rail" aria-label="Animation strips">
+      <div class="rail-header">
+        <h2>Sprite Strips (A–N)</h2>
+        <span id="lump-counter" class="counter-tag">0 / 46 lumps</span>
+      </div>
+      <p class="rail-hint">Select a strip to inspect, upload a Gemini PNG, or generate with Nano Banana anchored to Frame A.</p>
+      <ul id="strip-list" class="strip-list"></ul>
+    </aside>
+
+    <main class="main-stage">
+      <section class="theater-card" aria-labelledby="theater-heading">
+        <div class="theater-toolbar">
+          <div>
+            <h2 id="theater-heading">8-Angle &amp; 35-Tic Engine Theater</h2>
+            <p id="active-lump-readout" class="mono-meta">Lump: —</p>
+          </div>
+
+          <div class="state-pills" id="anim-state-buttons" role="group" aria-label="Animation state preview">
+            <button type="button" class="pill-btn is-active" data-anim="walk">Walk (A–D)</button>
+            <button type="button" class="pill-btn" data-anim="idle">Idle (A–B)</button>
+            <button type="button" class="pill-btn" data-anim="block">Block / Parry (E–F)</button>
+            <button type="button" class="pill-btn" data-anim="attack">Attack Smash (E→G→H)</button>
+            <button type="button" class="pill-btn" data-anim="death">Death (I–N)</button>
+            <button type="button" class="pill-btn" data-anim="raise">Arch-Vile Raise (N–I)</button>
+            <button type="button" class="pill-btn" data-anim="combat">Full Combat Loop</button>
+          </div>
+        </div>
+
+        <div class="viewport-grid">
+          <div class="canvas-wrap">
+            <canvas id="preview-canvas" width="550" height="450" aria-label="Quantized Doom II sprite preview canvas"></canvas>
+            <div class="canvas-overlay-bar">
+              <button type="button" id="btn-play-pause" class="btn btn-compact">Pause</button>
+              <button type="button" id="btn-step-frame" class="btn btn-compact">Step</button>
+              <label class="check-field" for="chk-auto-orbit">
+                <input type="checkbox" id="chk-auto-orbit" class="visually-hidden-fallback">
+                <span>Auto-Orbit 360°</span>
+              </label>
+              <label class="check-field" for="chk-crosshair">
+                <input type="checkbox" id="chk-crosshair" class="visually-hidden-fallback" checked>
+                <span>Floor &amp; Origin Crosshair</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="orbit-controls">
+            <h3>Camera Rotation (Vanilla Mirroring)</h3>
+            <div class="angle-compass" id="angle-buttons" role="group" aria-label="8-angle rotation selector">
+              <button type="button" class="angle-btn" data-angle="4">4 · 135° BL</button>
+              <button type="button" class="angle-btn" data-angle="5">5 · 180° Rear</button>
+              <button type="button" class="angle-btn" data-angle="6">6 · 225° BR ↔</button>
+              <button type="button" class="angle-btn" data-angle="3">3 · 90° Left</button>
+              <div class="compass-core" aria-hidden="true">DOOM</div>
+              <button type="button" class="angle-btn" data-angle="7">7 · 270° Right ↔</button>
+              <button type="button" class="angle-btn" data-angle="2">2 · 45° FL</button>
+              <button type="button" class="angle-btn is-active" data-angle="1">1 · 0° Front</button>
+              <button type="button" class="angle-btn" data-angle="8">8 · 315° FR ↔</button>
+            </div>
+
+            <div class="slider-stack">
+              <label class="range-row" for="zoom-range">
+                <span>Pixel Zoom: <strong id="zoom-val">4×</strong></span>
+                <input type="range" id="zoom-range" min="2" max="7" step="1" value="4">
+              </label>
+              <label class="range-row" for="speed-range">
+                <span>Tic Rate Scale: <strong id="speed-val">1.0×</strong></span>
+                <input type="range" id="speed-range" min="0.25" max="2.0" step="0.25" value="1.0">
+              </label>
+              <label class="inline-field" for="backdrop-select">
+                <span>Backdrop</span>
+                <select id="backdrop-select">
+                  <option value="dungeon">Doom Stone Sector Floor</option>
+                  <option value="checker">Alpha Checkerboard</option>
+                  <option value="black">Pitch Black (#000000)</option>
+                  <option value="cyan">SLADE Cyan (#008888)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="inspector-card" aria-label="Workspace inspector tabs">
+        <div class="tab-bar" role="tablist" aria-label="Studio workspace views">
+          <button type="button" role="tab" aria-selected="true" class="tab-btn is-active" data-tab="tab-strip">Strip Forge &amp; Prompt</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="tab-lumps">Sliced Lumps &amp; Offsets</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="tab-pixel">Pixel Editor ✎</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="tab-config">Engine, Slot &amp; PLAYPAL</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="tab-wad">WAD, GAMECONF &amp; DeHackEd</button>
+        </div>
+
+        <div id="tab-strip" class="tab-panel">
+          <div class="strip-forge-grid">
+            <div class="sheet-preview-box">
+              <div class="panel-subheader">
+                <h3 id="selected-strip-title">Frame A — Master Turnaround</h3>
+                <span id="selected-strip-dims" class="mono-meta">—</span>
+              </div>
+              <div class="sheet-image-stage" id="sheet-dropzone">
+                <img id="selected-strip-img" alt="Selected horizontal sprite strip preview" width="600" height="450" hidden>
+                <p id="sheet-empty-msg">No PNG sheet yet — generate with Nano Banana or drop/upload a PNG here.</p>
+              </div>
+              <div class="upload-row">
+                <label class="btn btn-secondary file-label" for="strip-file-input">
+                  Upload Strip PNG…
+                  <input type="file" id="strip-file-input" accept="image/png,image/webp,image/jpeg" hidden>
+                </label>
+                <a id="open-contact-link" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Open Full Contact Sheet</a>
+              </div>
+            </div>
+
+            <div class="prompt-editor-box">
+              <div class="panel-subheader">
+                <h3>Nano Banana Prompt &amp; Generation</h3>
+                <div class="gen-controls-inline">
+                  <label class="sr-only" for="gen-model-select">Nano Banana Model</label>
+                  <select id="gen-model-select"></select>
+                  <label class="sr-only" for="gen-size-select">Output Resolution</label>
+                  <select id="gen-size-select">
+                    <option value="1K">1K</option>
+                    <option value="2K" selected>2K</option>
+                    <option value="4K">4K</option>
+                  </select>
+                </div>
+              </div>
+              <p id="selected-strip-role" class="muted-copy"></p>
+              <label class="stack-field" for="strip-prompt-textarea">
+                <span>Prompt for this strip (anchored to Frame A master reference)</span>
+                <textarea id="strip-prompt-textarea" rows="9"></textarea>
+              </label>
+              <div class="prompt-actions">
+                <button type="button" id="btn-generate-strip" class="btn btn-accent">Generate This Strip</button>
+                <button type="button" id="btn-copy-prompt" class="btn btn-ghost">Copy Prompt for Gemini App</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-lumps" class="tab-panel" hidden>
+          <div class="lumps-workbench">
+            <div id="lumps-grid" class="lumps-grid" aria-label="Quantized Doom sprite lumps"></div>
+            <div class="offset-editor-card">
+              <h3 id="offset-lump-title">Select a Lump</h3>
+              <p class="muted-copy">Adjust Doom <code>patch_t</code> crosshair offsets (<code>leftoffset</code> / <code>topoffset</code>) just like SLADE 3.</p>
+              <canvas id="offset-canvas" width="220" height="220" aria-label="Single lump offset alignment preview"></canvas>
+              <div class="offset-inputs">
+                <label class="stack-field" for="inp-left-offset">
+                  <span>Left Offset (X)</span>
+                  <input type="number" id="inp-left-offset" step="1">
+                </label>
+                <label class="stack-field" for="inp-top-offset">
+                  <span>Top Offset (Y)</span>
+                  <input type="number" id="inp-top-offset" step="1">
+                </label>
+              </div>
+              <div class="nudge-pad" role="group" aria-label="Pixel offset nudge controls">
+                <button type="button" class="btn btn-compact" data-dx="-1" data-dy="0">← X-1</button>
+                <button type="button" class="btn btn-compact" data-dx="1" data-dy="0">X+1 →</button>
+                <button type="button" class="btn btn-compact" data-dx="0" data-dy="-1">↑ Y-1</button>
+                <button type="button" class="btn btn-compact" data-dx="0" data-dy="1">Y+1 ↓</button>
+              </div>
+              <button type="button" id="btn-save-offset" class="btn btn-accent">Save Lump Offset &amp; Rebuild</button>
+              <button type="button" id="btn-open-in-pixel-editor" class="btn btn-secondary">Open Lump in Pixel Editor ✎</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-pixel" class="tab-panel" hidden>
+          <div class="px-topbar">
+            <div class="px-nav-group">
+              <button type="button" id="px-prev-lump" class="btn btn-compact">◀ Prev</button>
+              <label class="sr-only" for="px-lump-select">Select Sprite Lump to Edit</label>
+              <select id="px-lump-select"></select>
+              <button type="button" id="px-next-lump" class="btn btn-compact">Next ▶</button>
+              <h3 id="px-lump-heading" class="px-heading">—</h3>
+            </div>
+            <div class="px-save-group">
+              <button type="button" id="px-btn-undo" class="btn btn-compact" disabled>Undo</button>
+              <button type="button" id="px-btn-redo" class="btn btn-compact" disabled>Redo</button>
+              <button type="button" id="px-btn-revert" class="btn btn-compact btn-ghost" disabled>Revert to Sliced Sheet</button>
+              <button type="button" id="px-btn-save" class="btn btn-accent">Save Pixels &amp; Compile WAD</button>
+            </div>
+          </div>
+
+          <div class="px-workbench">
+            <div class="px-tools-rail">
+              <div class="px-tool-grid" role="group" aria-label="Pixel drawing tools">
+                <button type="button" class="px-tool-btn is-active" data-tool="pencil">Pencil (B)</button>
+                <button type="button" class="px-tool-btn" data-tool="eraser">Eraser (E)</button>
+                <button type="button" class="px-tool-btn" data-tool="line">Line (L)</button>
+                <button type="button" class="px-tool-btn" data-tool="bucket">Fill (G)</button>
+                <button type="button" class="px-tool-btn" data-tool="swap">Swap All (R)</button>
+                <button type="button" class="px-tool-btn" data-tool="eyedropper">Pick (I)</button>
+              </div>
+
+              <label class="stack-field" for="px-brush-size">
+                <span>Brush Size</span>
+                <select id="px-brush-size">
+                  <option value="1" selected>1×1 px (Crisp)</option>
+                  <option value="2">2×2 px</option>
+                  <option value="3">3×3 px</option>
+                </select>
+              </label>
+
+              <label class="range-row" for="px-zoom-range">
+                <span>Canvas Zoom: <strong id="px-zoom-val">9×</strong></span>
+                <input type="range" id="px-zoom-range" min="5" max="16" step="1" value="9">
+              </label>
+
+              <label class="stack-field" for="px-onion-select">
+                <span>Onion-Skin Ghost (Origin-Aligned)</span>
+                <select id="px-onion-select">
+                  <option value="none">Off</option>
+                  <option value="prev">Previous Animation Lump</option>
+                  <option value="master">Master Frame A (Same Angle)</option>
+                </select>
+              </label>
+
+              <label class="check-field" for="px-chk-grid">
+                <input type="checkbox" id="px-chk-grid" class="visually-hidden-fallback" checked>
+                <span>1px Hairline Grid</span>
+              </label>
+              <label class="check-field" for="px-chk-crosshair">
+                <input type="checkbox" id="px-chk-crosshair" class="visually-hidden-fallback" checked>
+                <span>Origin &amp; Floor Crosshair</span>
+              </label>
+
+              <div class="px-canvas-ops">
+                <button type="button" id="px-btn-expand" class="btn btn-compact">Expand +4px</button>
+                <button type="button" id="px-btn-trim" class="btn btn-compact">Trim Margins</button>
+                <button type="button" id="px-btn-flip" class="btn btn-compact">Flip X ↔</button>
+              </div>
+
+              <div class="px-mini-card">
+                <span class="mono-meta">2× Actual Preview</span>
+                <canvas id="px-mini-preview" width="170" height="190" aria-label="2x actual pixel preview"></canvas>
+                <p id="px-coords-readout" class="mono-meta">X:— Y:—</p>
+              </div>
+            </div>
+
+            <div class="px-canvas-scroller">
+              <canvas id="px-canvas" width="297" height="648" aria-label="PLAYPAL-locked Doom sprite pixel canvas"></canvas>
+            </div>
+
+            <div class="px-palette-rail">
+              <div class="px-active-color-row">
+                <span id="px-active-color-chip" class="px-color-chip" aria-hidden="true"></span>
+                <div>
+                  <strong id="px-active-color-label" class="mono-meta">PLAYPAL #179</strong>
+                  <p class="muted-copy">Right-click erases · Alt+click picks</p>
+                </div>
+              </div>
+
+              <div>
+                <span class="mono-meta">Recent Swatches</span>
+                <div id="px-recent-swatches" class="px-recent-grid" role="group" aria-label="Recently used PLAYPAL colors"></div>
+              </div>
+
+              <label class="stack-field" for="px-ramp-select">
+                <span>Doom Shading Ramp Filter</span>
+                <select id="px-ramp-select"></select>
+              </label>
+
+              <div id="px-palette-swatches" class="px-swatches-grid" role="group" aria-label="Doom PLAYPAL color picker"></div>
+
+              <a class="btn btn-compact btn-ghost" href="/api/playpal.gpl" download="doom2_playpal.gpl">Download GIMP/Aseprite .GPL Palette</a>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-config" class="tab-panel" hidden>
+          <form id="config-form" class="config-grid">
+            <fieldset class="config-fieldset">
+              <legend>Official Engine Target &amp; Monster Slot</legend>
+              <label class="stack-field" for="cfg-engine">
+                <span>Target Official Doom Engine</span>
+                <select id="cfg-engine"></select>
+              </label>
+              <p id="engine-desc-note" class="muted-copy"></p>
+
+              <label class="stack-field" for="cfg-name">
+                <span>Monster Name</span>
+                <input type="text" id="cfg-name" required>
+              </label>
+              <label class="stack-field" for="cfg-slot">
+                <span>Actor Slot (Additive Custom or Stock Replacement)</span>
+                <select id="cfg-slot"></select>
+              </label>
+              <p id="slot-desc-note" class="muted-copy"></p>
+
+              <div id="custom-actor-fields" class="two-col">
+                <label class="stack-field" for="cfg-prefix">
+                  <span>Custom 4-Char Sprite Name</span>
+                  <input type="text" id="cfg-prefix" maxlength="4" pattern="[A-Za-z0-9]{4}" placeholder="SKWR">
+                </label>
+                <label class="stack-field" for="cfg-doomednum">
+                  <span>Map Thing ID (DoomEdNum)</span>
+                  <input type="number" id="cfg-doomednum" min="1000" max="32767" step="1">
+                </label>
+              </div>
+
+              <div class="three-col">
+                <label class="stack-field" for="cfg-health">
+                  <span>Hit Points</span>
+                  <input type="number" id="cfg-health" min="1" max="10000">
+                </label>
+                <label class="stack-field" for="cfg-speed">
+                  <span>Speed</span>
+                  <input type="number" id="cfg-speed" min="1" max="40">
+                </label>
+                <label class="stack-field" for="cfg-pain">
+                  <span>Parry Chance (0–256)</span>
+                  <input type="number" id="cfg-pain" min="0" max="256">
+                </label>
+              </div>
+              <label class="check-field" for="cfg-melee-only">
+                <input type="checkbox" id="cfg-melee-only" class="visually-hidden-fallback">
+                <span>Pure Melee Fighter (disable ranged missile state)</span>
+              </label>
+              <label class="check-field" for="cfg-fullbright">
+                <input type="checkbox" id="cfg-fullbright" class="visually-hidden-fallback">
+                <span>Fullbright Attack Frame H (glowing plasma/fire strike)</span>
+              </label>
+            </fieldset>
+
+            <fieldset id="id24-combat-fieldset" class="config-fieldset">
+              <legend>DOOM + DOOM II (ID24 / MBF21) Combat Mechanics</legend>
+              <p id="id24-lock-hint" class="muted-copy">Switch Target Engine to <strong>DOOM + DOOM II (ID24)</strong> to enable real damage-deflecting shield parries, riposte counter-strikes, and custom melee dice/reach.</p>
+              <div id="id24-controls-inner" class="stack-controls">
+                <label class="check-field" for="cfg-shield-invuln">
+                  <input type="checkbox" id="cfg-shield-invuln" class="visually-hidden-fallback">
+                  <span>Real Damage-Deflecting Shield Block (strips <code>SHOOTABLE</code> during Frames E–F)</span>
+                </label>
+                <div class="two-col">
+                  <label class="stack-field" for="cfg-block-tics">
+                    <span>Parry Hold (tics, 35 = 1s)</span>
+                    <input type="number" id="cfg-block-tics" min="2" max="70">
+                  </label>
+                  <label class="stack-field" for="cfg-riposte-range">
+                    <span>Riposte Counter Range (units, 0 = off)</span>
+                    <input type="number" id="cfg-riposte-range" min="0" max="256">
+                  </label>
+                </div>
+                <div class="three-col">
+                  <label class="stack-field" for="cfg-dmg-base">
+                    <span>Mace Damage Base</span>
+                    <input type="number" id="cfg-dmg-base" min="1" max="100">
+                  </label>
+                  <label class="stack-field" for="cfg-dmg-dice">
+                    <span>Damage Dice (1..N)</span>
+                    <input type="number" id="cfg-dmg-dice" min="1" max="20">
+                  </label>
+                  <label class="stack-field" for="cfg-melee-range">
+                    <span>Melee Reach (units)</span>
+                    <input type="number" id="cfg-melee-range" min="32" max="192">
+                  </label>
+                </div>
+              </div>
+
+              <hr class="fieldset-divider">
+              <div class="three-col">
+                <label class="stack-field" for="cfg-height">
+                  <span>Master Height (px)</span>
+                  <input type="number" id="cfg-height" min="32" max="160">
+                </label>
+                <label class="stack-field" for="cfg-sink">
+                  <span>Floor Sink (px)</span>
+                  <input type="number" id="cfg-sink" min="0" max="16">
+                </label>
+                <label class="stack-field" for="cfg-bgtol">
+                  <span>BG Key Tolerance</span>
+                  <input type="number" id="cfg-bgtol" min="4" max="80" step="1">
+                </label>
+              </div>
+              <label class="check-field" for="cfg-holes">
+                <input type="checkbox" id="cfg-holes" class="visually-hidden-fallback">
+                <span>Key enclosed background pockets</span>
+              </label>
+              <label class="check-field" for="cfg-dither">
+                <input type="checkbox" id="cfg-dither" class="visually-hidden-fallback">
+                <span>Ordered 2×2 Bayer dithering before PLAYPAL match</span>
+              </label>
+              <label class="stack-field" for="cfg-chardesc">
+                <span>Shared Character Concept (used across Strips A–N)</span>
+                <textarea id="cfg-chardesc" rows="3"></textarea>
+              </label>
+              <button type="submit" class="btn btn-accent">Apply Settings &amp; Recompile Both Engines</button>
+            </fieldset>
+
+            <div class="palette-box">
+              <h3>Doom II PLAYPAL (256 Indexed Colors)</h3>
+              <div id="playpal-grid" class="playpal-grid" aria-label="256-color Doom PLAYPAL swatch"></div>
+            </div>
+          </form>
+        </div>
+
+        <div id="tab-wad" class="tab-panel" hidden>
+          <div class="dual-export-banner">
+            <span>Both official engine targets are compiled on every build:</span>
+            <div class="export-group">
+              <a id="dl-vanilla-test" class="btn btn-compact" href="#" download>Vanilla v1.666 Test .WAD</a>
+              <a id="dl-id24-test" class="btn btn-compact btn-export" href="#" download>DOOM+II (ID24) Test .WAD</a>
+              <a id="dl-gameconf" class="btn btn-compact" href="#" download>GAMECONF.json</a>
+            </div>
+          </div>
+          <div class="wad-inspector-grid">
+            <div>
+              <h3 id="run-cmds-heading">Launch Commands (Active Engine Target)</h3>
+              <pre class="code-box" role="region" aria-labelledby="run-cmds-heading" tabindex="0"><code id="launch-cmd-code"></code></pre>
+
+              <div id="id24-lumps-preview" hidden>
+                <h3 id="gameconf-heading">Compiled <code>GAMECONF</code> &amp; <code>UMAPINFO</code> Lumps (ID24)</h3>
+                <pre class="code-box" role="region" aria-labelledby="gameconf-heading" tabindex="0"><code id="gameconf-code"></code></pre>
+              </div>
+
+              <h3 id="deh-code-heading">Compiled <code>DEHACKED</code> Lump</h3>
+              <pre class="code-box tall-code" role="region" aria-labelledby="deh-code-heading" tabindex="0"><code id="dehacked-code"></code></pre>
+            </div>
+            <div>
+              <h3>Active PWAD Lump Directory</h3>
+              <div class="table-scroll">
+                <table class="wad-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Lump</th>
+                      <th scope="col">Offset</th>
+                      <th scope="col">Bytes</th>
+                    </tr>
+                  </thead>
+                  <tbody id="wad-dir-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="status-message">Ready.</span>
+      <span id="footer-spec-readout" class="mono-meta">Vanilla Doom II v1.666 &amp; Bethesda DOOM + DOOM II (ID24)</span>
+    </footer>
+  </div>
+
+  <dialog id="new-project-dialog" closedby="any" aria-labelledby="new-project-title">
+    <form id="new-project-form" method="dialog" class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="new-project-title">Create New Doom II Enemy Project</h1>
+        <button type="button" id="btn-close-dialog" class="btn btn-ghost">Close</button>
+      </div>
+      <div class="two-col">
+        <label class="stack-field" for="np-slug">
+          <span>Project Folder Slug</span>
+          <input type="text" id="np-slug" placeholder="cyber-knight" required autofocus>
+        </label>
+        <label class="stack-field" for="np-engine">
+          <span>Target Official Engine</span>
+          <select id="np-engine"></select>
+        </label>
+      </div>
+      <label class="stack-field" for="np-name">
+        <span>Monster Display Name</span>
+        <input type="text" id="np-name" placeholder="Rusted Cyber-Knight" required>
+      </label>
+      <div class="three-col">
+        <label class="stack-field" for="np-slot">
+          <span>Monster Slot</span>
+          <select id="np-slot"></select>
+        </label>
+        <label class="stack-field" for="np-prefix">
+          <span>4-Char Sprite</span>
+          <input type="text" id="np-prefix" value="CYKN" maxlength="4">
+        </label>
+        <label class="stack-field" for="np-height">
+          <span>Height (px)</span>
+          <input type="number" id="np-height" value="72" min="40" max="140">
+        </label>
+      </div>
+      <label class="stack-field" for="np-desc">
+        <span>1994 Digitized Clay/Latex Enemy Description</span>
+        <textarea id="np-desc" rows="4" placeholder="A hulking biomechanical hell-knight with rusted bronze pauldrons, horned iron skull visor, glowing green eyes, and a spiked flail..."></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btn-cancel-dialog" class="btn btn-ghost">Cancel</button>
+        <button type="submit" value="create" class="btn btn-accent">Create Project</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
