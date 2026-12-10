@@ -145,6 +145,13 @@ class SpriteProject:
         self.config_path = self.root_dir / "project.json"
         self.manifest_path = self.root_dir / "sprites_manifest.json"
 
+    @staticmethod
+    def sanitize_slug(slug: str) -> str:
+        clean = re.sub(r"[^a-z0-9_-]+", "-", (slug or "").strip().lower()).strip("-")
+        if not clean:
+            raise ValueError("Project slug must contain at least one letter or digit.")
+        return clean
+
     @classmethod
     def load_or_create(cls, projects_root: str | Path, slug: str) -> "SpriteProject":
         clean_slug = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-") or "monster"
@@ -176,6 +183,97 @@ class SpriteProject:
             json.dumps(asdict(self.config), indent=2) + "\n",
             encoding="utf-8",
         )
+
+    @classmethod
+    def rename_project(
+        cls,
+        projects_root: str | Path,
+        old_slug: str,
+        new_slug: str,
+        *,
+        new_name: str | None = None,
+        palette: DoomPalette | None = None,
+    ) -> "SpriteProject":
+        src_slug = cls.sanitize_slug(old_slug)
+        dst_slug = cls.sanitize_slug(new_slug)
+        base = Path(projects_root).resolve()
+        src_dir = (base / src_slug).resolve()
+        dst_dir = (base / dst_slug).resolve()
+        if src_dir.parent != base or dst_dir.parent != base:
+            raise ValueError("Unsafe project slug.")
+        if not src_dir.exists():
+            raise ValueError(f"Project '{src_slug}' does not exist.")
+        if dst_slug != src_slug:
+            if dst_dir.exists():
+                raise ValueError(f"A project named '{dst_slug}' already exists.")
+            src_dir.rename(dst_dir)
+            shutil.rmtree(dst_dir / "build", ignore_errors=True)
+
+        proj = cls.load_or_create(base, dst_slug)
+        proj.config.slug = dst_slug
+        if new_name is not None and new_name.strip():
+            proj.config.name = new_name.strip()
+        proj.save_config()
+        if (
+            dst_slug != src_slug
+            and (
+                proj.sheet_path("A").exists()
+                or any(proj.sprites_dir.glob("*.png"))
+                or any(proj.edited_dir.glob("*.png"))
+            )
+        ):
+            proj.compile_wad_artifacts(palette)
+        return proj
+
+    @classmethod
+    def duplicate_project(
+        cls,
+        projects_root: str | Path,
+        source_slug: str,
+        new_slug: str,
+        *,
+        new_name: str | None = None,
+        palette: DoomPalette | None = None,
+    ) -> "SpriteProject":
+        src_slug = cls.sanitize_slug(source_slug)
+        dst_slug = cls.sanitize_slug(new_slug)
+        base = Path(projects_root).resolve()
+        src_dir = (base / src_slug).resolve()
+        dst_dir = (base / dst_slug).resolve()
+        if src_dir.parent != base or dst_dir.parent != base:
+            raise ValueError("Unsafe project slug.")
+        if not src_dir.exists():
+            raise ValueError(f"Project '{src_slug}' does not exist.")
+        if dst_dir.exists():
+            raise ValueError(f"A project named '{dst_slug}' already exists.")
+
+        shutil.copytree(src_dir, dst_dir)
+        shutil.rmtree(dst_dir / "build", ignore_errors=True)
+        proj = cls.load_or_create(base, dst_slug)
+        proj.config.slug = dst_slug
+        proj.config.name = (
+            new_name.strip() if new_name and new_name.strip() else f"{proj.config.name} (Copy)"
+        )
+        proj.save_config()
+        if (
+            proj.sheet_path("A").exists()
+            or any(proj.sprites_dir.glob("*.png"))
+            or any(proj.edited_dir.glob("*.png"))
+        ):
+            proj.compile_wad_artifacts(palette)
+        return proj
+
+    @classmethod
+    def delete_project(cls, projects_root: str | Path, slug: str) -> str:
+        target_slug = cls.sanitize_slug(slug)
+        base = Path(projects_root).resolve()
+        target_dir = (base / target_slug).resolve()
+        if target_dir.parent != base:
+            raise ValueError("Unsafe project slug.")
+        if not target_dir.exists():
+            raise ValueError(f"Project '{target_slug}' does not exist.")
+        shutil.rmtree(target_dir)
+        return target_slug
 
     def export_project_archive(
         self,

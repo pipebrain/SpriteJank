@@ -10,3 +10,6 @@ build/
 /projects/
 *.spritejank.zip
 /_site/
+/.agents/
+/web/node_modules/
+*.tsbuildinfo

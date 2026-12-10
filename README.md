@@ -26,9 +26,10 @@
 - **Both Official Doom II Engine Targets Built Simultaneously**
   1. **Commercial *DOOM + DOOM II* (`Bethesda / Nightdive KEX · ID24`)** — Emits `GAMECONF` (`"executable": "id24"`), `UMAPINFO`, and `ID24` / `MBF21` / `DSDHacked` `DEHACKED` (`Doom version = 2021`) for **100% additive custom actors** (`Thing 151`, custom 4-char `[SPRITES]` prefix like `SKWR`, custom `DoomEdNum 15001`—zero stock monsters overwritten), including real damage-deflecting shield parries (`A_RemoveFlags` / `A_AddFlags`), `A_JumpIfTargetCloser` counter-ripostes, and customizable `A_MonsterMeleeAttack` damage & reach.
   2. **Original DOS Disk (`Vanilla v1.666 / v1.9`)** — Emits Format 6 DeHackEd (`Doom version = 19`), stock slot replacements (`SKEL`, `TROO`, `SARG`, `BOS2`, `SSWV`), and binary `patch_t` column-post lumps inside `SS_START`..`S_END`.
-- **Built-In `PLAYPAL`-Locked Pixel Editor (`Pixel Editor ✎`)**
+- **Built-In `PLAYPAL`-Locked Pixel Studio & Dockview Tiling Workbench**
+  - Drag-to-split, tab-dockable **id-Tech Iron Console** workspace (`React 19 + TypeScript + Dockview`) with guided **`1 · Strips` → `2 · Paint & Align` → `3 · Actor & Export`** stage presets and a persistent bottom `STBAR` filmstrip dock (`A`–`IN`) so you can paint pixels, drag SLADE crosshair offsets, and watch the live `35 Hz` theater simultaneously.
   - Operates directly on an `Int16` palette-index buffer (`-1` transparent | `0..255` exact `PLAYPAL` indices)—impossible to introduce anti-aliased blur or illegal RGB colors.
-  - Includes Bresenham `1–3px` Pencil (`B`), Eraser (`E`), straight Line (`L`), 4-connected Flood-Fill (`G`), Global Palette Color-Swap (`R`), Eyedropper (`I`), 45-step Undo/Redo, offset-preserving `Expand +4px` / `Trim Margins` / `Flip X ↔`, Doom hardware shading ramp filters, and origin-aligned Onion-Skin ghosting.
+  - Includes Bresenham `1–3px` Pen (`B`), Eraser (`E`), straight Line (`L`), 4-connected Flood-Fill (`G`), Global Palette Color-Swap (`R`), Eyedropper (`I`), 45-step Undo/Redo, offset-preserving `Expand +4px` / `Trim Margins` / `Flip X`, Doom hardware shading ramp filters, and origin-aligned Onion-Skin ghosting.
   - Saves non-destructive overrides (`edited_sprites/<SUFFIX>.png`) that survive sheet re-slicing and `Vanilla v1.666` ↔ `ID24` engine switches, plus exports `doom2_playpal.gpl` for GIMP, Aseprite, and LibreSprite.
 - **8-Angle & `35 Hz` Tic Engine Theater**
   - Previews `Walk`, `Idle`, `Block / Parry`, `Attack`, `Death`, `Arch-Vile Raise`, and full combat loops at Doom's native `35 tics/sec` across all 8 rotations (including engine-mirrored `A2A8`, `A3A7`, `A4A6` lumps) alongside a SLADE-style crosshair offset nudger.
@@ -45,7 +46,7 @@ Open **[https://pipebrain.github.io/SpriteJank/](https://pipebrain.github.io/Spr
 
 - **100% Client-Side Engine:** Sheet background/checkerboard keying, `PLAYPAL` quantization, the 8-Angle `35 Hz` Theater, the `PLAYPAL`-Locked Pixel Editor, binary `Vanilla v1.666` & `Commercial ID24` `.WAD` + `MAP01` BSP compilation, and `.spritejank.zip` Save/Load all run locally in your browser (persisted in `IndexedDB`).
 - **Interchangeable Project Files:** `.spritejank.zip` files saved in the hosted web app load directly in the local CLI (`uv run spritejank load`), and vice versa.
-- **Optional Browser Nano Banana Key:** Click **Gemini Key** in the header if you want to generate sprite strips directly from GitHub Pages (stored in `sessionStorage` for the active tab only).
+- **Optional Browser Nano Banana Key:** Click **Set Gemini Key** in the bottom `STBAR` dock (or **File → Browser Gemini API Key…**) if you want to generate sprite strips directly from GitHub Pages (stored in `sessionStorage` for the active tab only).
 
 ### 2. Local Python Studio & CLI
 
@@ -120,13 +121,18 @@ SpriteJank/
 │   ├── project.py           # Workspace manager, edited_sprites/ layer & .spritejank.zip save/load
 │   ├── server.py            # FastAPI studio server
 │   ├── cli.py               # spritejank / sprite-gen CLI
-│   └── static/              # Web Studio UI, 8-Angle 35-Tic Theater & PLAYPAL Pixel Editor
+│   └── static/              # Compiled Vite SPA bundle served by FastAPI & GitHub Pages
+├── web/                     # React 19 + TypeScript + Vite + Dockview tiling frontend source
 └── tests/                   # Pytest unit & FastAPI integration suite
 ```
 
 ## Development & Tests
 
 ```bash
+# Rebuild frontend static bundle (when editing web/)
+npm --prefix web run build
+
+# Run Python unit & FastAPI integration suite
 uv run pytest -v
 ```
 

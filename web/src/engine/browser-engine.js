@@ -142,6 +142,15 @@ async function idbPut(db, record) {
   });
 }
 
+async function idbDelete(db, slug) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_PROJECTS, "readwrite");
+    const req = tx.objectStore(STORE_PROJECTS).delete(slug);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
 async function decodePngBytesToRgba(pngBytes) {
   const blob = new Blob([pngBytes], { type: "image/png" });
   const bmp = await createImageBitmap(blob);
@@ -365,7 +374,7 @@ export class BrowserSpriteJankBackend {
 
   async init() {
     if (this.palette && this.db) return;
-    this.palette = await DoomPlaypal.loadFromUrl(new URL("./playpal.lmp", import.meta.url).href);
+    this.palette = await DoomPlaypal.loadFromUrl(new URL("./playpal.lmp", document.baseURI).href);
     this.db = await openIdb();
     const all = await idbGetAll(this.db);
     if (all.length === 0) {
@@ -752,7 +761,27 @@ export class BrowserSpriteJankBackend {
       compiled.bundleZipBytes = await createZipBytes(bundleEntries);
     }
 
-    // Portable .spritejank.zip project archive
+    // Portable .spritejank.zip project archives (full + compact sheetless)
+    const compactEntries = [
+      {
+        name: "spritejank_meta.json",
+        data: JSON.stringify(
+          { format: "spritejank-project", version: 1, slug: rec.slug, name: rec.config.name, include_sheets: false },
+          null,
+          2
+        ) + "\n",
+      },
+      { name: "project.json", data: JSON.stringify(rec.config, null, 2) + "\n" },
+      { name: "sprites_manifest.json", data: JSON.stringify(rec.manifest, null, 2) + "\n" },
+    ];
+    for (const [k, b] of Object.entries(rec.editedSprites || {})) {
+      compactEntries.push({ name: `edited_sprites/${k}`, data: b });
+    }
+    for (const [k, b] of Object.entries(rec.sprites || {})) {
+      compactEntries.push({ name: `sprites/${k}`, data: b });
+    }
+    compiled.projectCompactZipBytes = await createZipBytes(compactEntries);
+
     const projEntries = [
       {
         name: "spritejank_meta.json",
@@ -762,19 +791,25 @@ export class BrowserSpriteJankBackend {
           2
         ) + "\n",
       },
-      { name: "project.json", data: JSON.stringify(rec.config, null, 2) + "\n" },
-      { name: "sprites_manifest.json", data: JSON.stringify(rec.manifest, null, 2) + "\n" },
+      ...compactEntries.slice(1),
     ];
-    for (const [k, b] of Object.entries(rec.editedSprites || {})) {
-      projEntries.push({ name: `edited_sprites/${k}`, data: b });
-    }
-    for (const [k, b] of Object.entries(rec.sprites || {})) {
-      projEntries.push({ name: `sprites/${k}`, data: b });
-    }
     for (const [sid, b] of Object.entries(rec.sheets || {})) {
       if (STRIP_FILENAMES[sid]) projEntries.push({ name: `sheets/${STRIP_FILENAMES[sid]}`, data: b });
     }
     compiled.projectZipBytes = await createZipBytes(projEntries);
+
+    // Revoke any previous memoized blob URLs for this project before replacing cache entry
+    const prevEntry = this.projectCache.get(rec.slug);
+    if (prevEntry?.compiled?.ownedUrls) {
+      for (const u of prevEntry.compiled.ownedUrls) {
+        URL.revokeObjectURL(u);
+        this.blobUrls.delete(u);
+      }
+    }
+    compiled.ownedUrls = new Set();
+    compiled.spriteUrlMap = new Map();
+    compiled.sheetUrlMap = new Map();
+    compiled.downloadLinks = null;
 
     this.projectCache.set(rec.slug, { rec, compiled });
     return compiled;
@@ -837,27 +872,53 @@ export class BrowserSpriteJankBackend {
 
   getSpriteBlobUrl(slug, pngFilename) {
     const entry = this.projectCache.get(slug);
-    const bytes = entry?.rec?.sprites?.[pngFilename];
-    return bytes ? this.makeTrackedBlobUrl(bytes, "image/png") : "";
+    if (!entry) return "";
+    if (entry.compiled.spriteUrlMap.has(pngFilename)) {
+      return entry.compiled.spriteUrlMap.get(pngFilename);
+    }
+    const bytes = entry.rec?.sprites?.[pngFilename];
+    if (!bytes) return "";
+    const url = this.makeTrackedBlobUrl(bytes, "image/png");
+    entry.compiled.ownedUrls.add(url);
+    entry.compiled.spriteUrlMap.set(pngFilename, url);
+    return url;
   }
 
   getSheetBlobUrl(slug, stripId) {
     const entry = this.projectCache.get(slug);
-    const bytes = entry?.rec?.sheets?.[stripId];
-    return bytes ? this.makeTrackedBlobUrl(bytes, "image/png") : "";
+    if (!entry) return "";
+    if (entry.compiled.sheetUrlMap.has(stripId)) {
+      return entry.compiled.sheetUrlMap.get(stripId);
+    }
+    const bytes = entry.rec?.sheets?.[stripId];
+    if (!bytes) return "";
+    const url = this.makeTrackedBlobUrl(bytes, "image/png");
+    entry.compiled.ownedUrls.add(url);
+    entry.compiled.sheetUrlMap.set(stripId, url);
+    return url;
   }
 
   getDownloadLinks(slug) {
     const entry = this.projectCache.get(slug);
     if (!entry) return {};
     const { rec, compiled } = entry;
+    if (compiled.downloadLinks) return compiled.downloadLinks;
     const s = rec.slug;
     const enc = new TextEncoder();
-    const mk = (bytes, mime, filename) =>
-      bytes ? { href: this.makeTrackedBlobUrl(bytes, mime), filename } : { href: "#", filename };
+    const mk = (bytes, mime, filename) => {
+      if (!bytes) return { href: "#", filename };
+      const url = this.makeTrackedBlobUrl(bytes, mime);
+      compiled.ownedUrls.add(url);
+      return { href: url, filename };
+    };
 
-    return {
+    compiled.downloadLinks = {
       save_project: mk(compiled.projectZipBytes, "application/zip", `${s}.spritejank.zip`),
+      save_project_compact: mk(
+        compiled.projectCompactZipBytes,
+        "application/zip",
+        `${s}-compact.spritejank.zip`
+      ),
       test_wad: mk(compiled.testWadBytes, "application/octet-stream", `${s}_test.wad`),
       wad: mk(compiled.wadBytes, "application/octet-stream", `${s}.wad`),
       deh: mk(enc.encode(compiled.dehActive), "text/plain", `${s}.deh`),
@@ -868,6 +929,7 @@ export class BrowserSpriteJankBackend {
       contact: mk(compiled.contactBytes, "image/png", `${s}_contact_sheet.png`),
       playpal_gpl: mk(enc.encode(this.palette.toGpl()), "text/plain", "doom2_playpal.gpl"),
     };
+    return compiled.downloadLinks;
   }
 
   async generateStripViaBrowserGemini(rec, stripId, { promptOverride, model, imageSize }) {
@@ -1108,6 +1170,95 @@ export class BrowserSpriteJankBackend {
       return this.serializeProjectState(slug);
     }
 
+    if (m && method === "DELETE") {
+      const slug = decodeURIComponent(m[1]);
+      const prevEntry = this.projectCache.get(slug);
+      if (prevEntry?.compiled?.ownedUrls) {
+        for (const u of prevEntry.compiled.ownedUrls) {
+          URL.revokeObjectURL(u);
+          this.blobUrls.delete(u);
+        }
+      }
+      this.projectCache.delete(slug);
+      await idbDelete(this.db, slug);
+
+      let all = await idbGetAll(this.db);
+      if (all.length === 0) {
+        const demoSheets = await synthesizeProceduralDemoSheets();
+        const demoRec = {
+          slug: "demo-sentinel",
+          config: defaultConfig("demo-sentinel", { name: "Iron Skull Sentinel (Demo)" }),
+          sheets: demoSheets,
+          sprites: {},
+          editedSprites: {},
+          manifest: [],
+        };
+        await this.compileProjectRecord(demoRec);
+        await idbPut(this.db, demoRec);
+        all = [demoRec];
+      }
+      const projects = all.map((r) => r.slug).sort();
+      const nextSlug = projects.includes("demo-sentinel") ? "demo-sentinel" : projects[0];
+      await this.ensureLoadedRecord(nextSlug);
+      return {
+        deleted_slug: slug,
+        next_slug: nextSlug,
+        projects,
+        project: this.serializeProjectState(nextSlug),
+      };
+    }
+
+    m = path.match(/^\/api\/projects\/([^/]+)\/(rename|duplicate)$/);
+    if (m && method === "POST") {
+      const slug = decodeURIComponent(m[1]);
+      const action = m[2];
+      const req = JSON.parse(options.body || "{}");
+      const dstSlug = cleanSlug(req.new_slug);
+      const { rec } = await this.ensureLoadedRecord(slug);
+
+      if ((action === "duplicate" || dstSlug !== slug) && (await idbGet(this.db, dstSlug))) {
+        throw new Error(`A project named '${dstSlug}' already exists.`);
+      }
+
+      const clonedCfg = JSON.parse(JSON.stringify(rec.config));
+      clonedCfg.slug = dstSlug;
+      if (req.new_name && String(req.new_name).trim()) {
+        clonedCfg.name = String(req.new_name).trim();
+      } else if (action === "duplicate") {
+        clonedCfg.name = `${clonedCfg.name} (Copy)`;
+      }
+
+      const nextRec = {
+        slug: dstSlug,
+        config: clonedCfg,
+        sheets: { ...rec.sheets },
+        sprites: { ...rec.sprites },
+        editedSprites: { ...rec.editedSprites },
+        manifest: JSON.parse(JSON.stringify(rec.manifest || [])),
+      };
+      await this.compileProjectRecord(nextRec);
+      await idbPut(this.db, nextRec);
+
+      if (action === "rename" && dstSlug !== slug) {
+        const oldEntry = this.projectCache.get(slug);
+        if (oldEntry?.compiled?.ownedUrls) {
+          for (const u of oldEntry.compiled.ownedUrls) {
+            URL.revokeObjectURL(u);
+            this.blobUrls.delete(u);
+          }
+        }
+        this.projectCache.delete(slug);
+        await idbDelete(this.db, slug);
+      }
+
+      const all = await idbGetAll(this.db);
+      return {
+        slug: dstSlug,
+        projects: all.map((r) => r.slug).sort(),
+        project: this.serializeProjectState(dstSlug),
+      };
+    }
+
     m = path.match(/^\/api\/projects\/([^/]+)\/config$/);
     if (m && method === "PATCH") {
       const slug = decodeURIComponent(m[1]);
@@ -1118,7 +1269,13 @@ export class BrowserSpriteJankBackend {
         if (k === "pose_descriptions" && typeof v === "object") {
           Object.assign(rec.config.pose_descriptions, v);
         } else if (k === "prompt_overrides" && typeof v === "object") {
-          Object.assign(rec.config.prompt_overrides, v);
+          for (const [pk, pv] of Object.entries(v)) {
+            if (typeof pv === "string" && pv.trim()) {
+              rec.config.prompt_overrides[pk] = pv.trim();
+            } else {
+              delete rec.config.prompt_overrides[pk];
+            }
+          }
         } else {
           rec.config[k] = v;
         }

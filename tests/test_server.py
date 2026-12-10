@@ -6,6 +6,7 @@ import base64
 import io
 import json
 from pathlib import Path
+import re
 import zipfile
 
 from fastapi.testclient import TestClient
@@ -45,22 +46,35 @@ def test_studio_index_branding_and_meta(isolated_client: TestClient) -> None:
     assert res_html.status_code == 200
     assert "SpriteJank" in res_html.text
     assert 'meta name="color-scheme" content="light dark"' in res_html.text
-    assert 'id="btn-save-project"' in res_html.text
-    assert 'id="load-project-input"' in res_html.text
+    assert '<div id="root"></div>' in res_html.text
 
-    for asset_url in ("/static/logo-64.png", "/static/favicon-32.png"):
+    bundled_assets = re.findall(r"\./(assets/[^\"']+)", res_html.text)
+    assert len(bundled_assets) >= 2
+    combined_js = ""
+    for rel_asset in bundled_assets:
+        a_res = isolated_client.get(f"/{rel_asset}")
+        assert a_res.status_code == 200
+        if rel_asset.endswith(".js"):
+            combined_js += a_res.text
+
+    assert "btn-save-project" in combined_js
+    assert "btn-save-compact" in combined_js
+    assert "btn-duplicate-project" in combined_js
+    assert "btn-rename-project" in combined_js
+    assert "btn-delete-project" in combined_js
+    assert "btn-save-prompt" in combined_js
+    assert "load-project-input" in combined_js
+    assert "dockview-theme-iron" in combined_js
+
+    for asset_url in ("/logo-64.png", "/favicon-32.png", "/static/logo-64.png", "/static/favicon-32.png"):
         asset_res = isolated_client.get(asset_url)
         assert asset_res.status_code == 200
         assert asset_res.content.startswith(b"\x89PNG")
 
-    for static_js in (
-        "/static/browser-engine.js",
-        "/static/browser-slicer.js",
-        "/static/browser-wad.js",
-        "/static/playpal.lmp",
-    ):
-        s_res = isolated_client.get(static_js)
+    for pal_url in ("/playpal.lmp", "/static/playpal.lmp"):
+        s_res = isolated_client.get(pal_url)
         assert s_res.status_code == 200
+        assert len(s_res.content) == 768
 
     res_meta = isolated_client.get("/api/meta")
     assert res_meta.status_code == 200
@@ -207,3 +221,67 @@ def test_project_save_and_load_roundtrip(isolated_client: TestClient) -> None:
         files={"file": ("evil.zip", bad_buf.getvalue(), "application/zip")},
     )
     assert bad_res.status_code == 400
+
+
+def test_project_duplicate_rename_delete_and_prompt_override(isolated_client: TestClient) -> None:
+    # 1. Save custom prompt override and reset it back to template
+    p_save = isolated_client.patch(
+        "/api/projects/skele/config",
+        json={"prompt_overrides": {"B": "Custom mid-stride skeleton prompt"}},
+    )
+    assert p_save.status_code == 200
+    b_strip = next(s for s in p_save.json()["strips"] if s["id"] == "B")
+    assert b_strip["prompt"] == "Custom mid-stride skeleton prompt"
+    assert p_save.json()["config"]["prompt_overrides"]["B"] == "Custom mid-stride skeleton prompt"
+
+    p_reset = isolated_client.patch(
+        "/api/projects/skele/config",
+        json={"prompt_overrides": {"B": ""}},
+    )
+    assert p_reset.status_code == 200
+    assert "B" not in p_reset.json()["config"]["prompt_overrides"]
+    b_strip_after = next(s for s in p_reset.json()["strips"] if s["id"] == "B")
+    assert b_strip_after["prompt"] != "Custom mid-stride skeleton prompt"
+
+    # 2. Duplicate 'skele' -> 'skele-clone'
+    dup_res = isolated_client.post(
+        "/api/projects/skele/duplicate",
+        json={"new_slug": "skele-clone", "new_name": "Skeleton Clone"},
+    )
+    assert dup_res.status_code == 200
+    dup_body = dup_res.json()
+    assert dup_body["slug"] == "skele-clone"
+    assert "skele-clone" in dup_body["projects"]
+    assert dup_body["project"]["config"]["name"] == "Skeleton Clone"
+    assert len(dup_body["project"]["sprites"]) == 5
+
+    # Reject duplicate onto an existing slug
+    dup_collide = isolated_client.post(
+        "/api/projects/skele/duplicate",
+        json={"new_slug": "skele-clone"},
+    )
+    assert dup_collide.status_code == 400
+
+    # 3. Rename 'skele-clone' -> 'skele-renamed'
+    ren_res = isolated_client.post(
+        "/api/projects/skele-clone/rename",
+        json={"new_slug": "skele-renamed", "new_name": "Renamed Champion"},
+    )
+    assert ren_res.status_code == 200
+    ren_body = ren_res.json()
+    assert ren_body["slug"] == "skele-renamed"
+    assert "skele-renamed" in ren_body["projects"]
+    assert "skele-clone" not in ren_body["projects"]
+    assert ren_body["project"]["config"]["name"] == "Renamed Champion"
+    wad_dl = isolated_client.get("/api/projects/skele-renamed/download/test_wad")
+    assert wad_dl.status_code == 200
+    assert wad_dl.content.startswith(b"PWAD")
+
+    # 4. Delete 'skele-renamed'
+    del_res = isolated_client.delete("/api/projects/skele-renamed")
+    assert del_res.status_code == 200
+    del_body = del_res.json()
+    assert del_body["deleted_slug"] == "skele-renamed"
+    assert "skele-renamed" not in del_body["projects"]
+    assert del_body["next_slug"] == "skele"
+

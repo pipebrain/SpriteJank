@@ -21,15 +21,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Assemble static Web Studio bundle
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Build React + Dockview Web Studio
         run: |
-          mkdir -p _site/static
-          cp src/sprite_gen/static/index.html _site/index.html
-          cp src/sprite_gen/static/*.css _site/static/
-          cp src/sprite_gen/static/*.js _site/static/
-          cp src/sprite_gen/static/*.png _site/static/
-          cp src/sprite_gen/static/playpal.lmp _site/static/playpal.lmp
-          touch _site/.nojekyll
+          npm --prefix web ci
+          npm --prefix web run build
+          touch src/sprite_gen/static/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -37,7 +40,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "_site"
+          path: "src/sprite_gen/static"
 
   deploy:
     environment:

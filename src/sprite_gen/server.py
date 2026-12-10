@@ -99,6 +99,25 @@ class SavePixelEditRequest(BaseModel):
     top_offset: int | None = None
 
 
+class RenameOrDuplicateProjectRequest(BaseModel):
+    new_slug: str
+    new_name: str | None = None
+
+
+def _list_project_slugs() -> list[str]:
+    projects = sorted(
+        [
+            p.name
+            for p in PROJECTS_ROOT.iterdir()
+            if p.is_dir() and not p.name.startswith(".")
+        ]
+    )
+    if not projects:
+        _get_project("skele")
+        projects = ["skele"]
+    return projects
+
+
 def _get_project(slug: str) -> SpriteProject:
     return SpriteProject.load_or_create(PROJECTS_ROOT, slug)
 
@@ -157,16 +176,7 @@ def index() -> HTMLResponse:
 
 @app.get("/api/meta")
 def get_studio_meta() -> dict[str, Any]:
-    projects = sorted(
-        [
-            p.name
-            for p in PROJECTS_ROOT.iterdir()
-            if p.is_dir() and not p.name.startswith(".")
-        ]
-    )
-    if not projects:
-        _get_project("skele")
-        projects = ["skele"]
+    projects = _list_project_slugs()
 
     return {
         "projects": projects,
@@ -216,17 +226,82 @@ def update_project_config(slug: str, req: UpdateConfigRequest) -> dict[str, Any]
             if k == "pose_descriptions" and isinstance(v, dict):
                 proj.config.pose_descriptions.update(v)
             elif k == "prompt_overrides" and isinstance(v, dict):
-                proj.config.prompt_overrides.update(v)
+                for pk, pv in v.items():
+                    if isinstance(pv, str) and pv.strip():
+                        proj.config.prompt_overrides[pk] = pv.strip()
+                    else:
+                        proj.config.prompt_overrides.pop(pk, None)
             elif hasattr(proj.config, k):
                 setattr(proj.config, k, v)
         proj.save_config()
-        if (
+        metadata_only = bool(updates) and set(updates.keys()).issubset(
+            {"prompt_overrides", "pose_descriptions", "character_description", "model", "image_size"}
+        )
+        if not metadata_only and (
             proj.sheet_path("A").exists()
             or any(proj.sprites_dir.glob("*.png"))
             or any(proj.edited_dir.glob("*.png"))
         ):
             proj.compile_wad_artifacts(_PALETTE)
         return _serialize_project_state(proj)
+
+
+@app.post("/api/projects/{slug}/rename")
+def rename_project_endpoint(slug: str, req: RenameOrDuplicateProjectRequest) -> dict[str, Any]:
+    with _BUILD_LOCK:
+        try:
+            proj = SpriteProject.rename_project(
+                PROJECTS_ROOT,
+                slug,
+                req.new_slug,
+                new_name=req.new_name,
+                palette=_PALETTE,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "slug": proj.config.slug,
+            "projects": _list_project_slugs(),
+            "project": _serialize_project_state(proj),
+        }
+
+
+@app.post("/api/projects/{slug}/duplicate")
+def duplicate_project_endpoint(slug: str, req: RenameOrDuplicateProjectRequest) -> dict[str, Any]:
+    with _BUILD_LOCK:
+        try:
+            proj = SpriteProject.duplicate_project(
+                PROJECTS_ROOT,
+                slug,
+                req.new_slug,
+                new_name=req.new_name,
+                palette=_PALETTE,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "slug": proj.config.slug,
+            "projects": _list_project_slugs(),
+            "project": _serialize_project_state(proj),
+        }
+
+
+@app.delete("/api/projects/{slug}")
+def delete_project_endpoint(slug: str) -> dict[str, Any]:
+    with _BUILD_LOCK:
+        try:
+            deleted = SpriteProject.delete_project(PROJECTS_ROOT, slug)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        projects = _list_project_slugs()
+        next_slug = "skele" if "skele" in projects else projects[0]
+        next_proj = _get_project(next_slug)
+        return {
+            "deleted_slug": deleted,
+            "next_slug": next_slug,
+            "projects": projects,
+            "project": _serialize_project_state(next_proj),
+        }
 
 
 @app.get("/api/projects/{slug}/save")
@@ -440,3 +515,8 @@ def download_artifact(slug: str, kind: str) -> FileResponse:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Artifact not built yet")
     return FileResponse(path, media_type=mime, filename=path.name)
+
+
+# Serve Vite SPA root assets (/assets/*, /logo-64.png, /favicon-32.png, /playpal.lmp)
+app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="spa_root")
+
